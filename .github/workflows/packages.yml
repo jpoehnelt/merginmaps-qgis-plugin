@@ -85,20 +85,42 @@ jobs:
     runs-on: macos-latest
     env:
       PY_PLATFORM: "macosx_10_9_x86_64"
+      PY_PLATFORM_ARM: "macosx_11_0_arm64"
+      TMP_X86: "tmp_x86"
+      TMP_ARM: "tmp_arm"
     steps:
       - uses: actions/setup-python@v4
         name: Install Python
 
       - name: Install deps
-        run: |
-          brew install unzip
+        run: brew install unzip
 
-      - name: Download pygeodiff binaries
+      - name: Download & Extract Both Architectures
         run: |
-          pip3 download --only-binary=:all: --no-deps --platform ${PY_PLATFORM} --python-version ${PYTHON_VER} --implementation cp --abi cp${PYTHON_VER} pygeodiff==$GEODIFF_VER
-          unzip -o pygeodiff-$GEODIFF_VER-cp${PYTHON_VER}-cp${PYTHON_VER}-${PY_PLATFORM}.whl -d tmp
-          mkdir pygeodiff-binaries
-          cp tmp/pygeodiff/*.dylib ./pygeodiff-binaries/
+          mkdir -p ${{ env.TMP_X86 }} ${{ env.TMP_ARM }} pygeodiff-binaries
+
+          pip3 download --only-binary=:all: --no-deps \
+            --platform ${{ env.PY_PLATFORM }} \
+            --python-version ${{ env.PYTHON_VER }} \
+            --implementation cp --abi cp${{ env.PYTHON_VER }} \
+            pygeodiff==${{ env.GEODIFF_VER }}
+          unzip -o pygeodiff-*-${{ env.PY_PLATFORM }}.whl -d ${{ env.TMP_X86 }}
+
+          pip3 download --only-binary=:all: --no-deps \
+            --platform ${{ env.PY_PLATFORM_ARM }} \
+            --python-version ${{ env.PYTHON_VER }} \
+            --implementation cp --abi cp${{ env.PYTHON_VER }} \
+            pygeodiff==${{ env.GEODIFF_VER }}
+          unzip -o pygeodiff-*-${{ env.PY_PLATFORM_ARM }}.whl -d ${{ env.TMP_ARM }}
+
+      - name: Create Universal Binary with Lipo
+        run: |
+          lipo -create \
+            ${{ env.TMP_X86 }}/pygeodiff/libpygeodiff-${{ env.GEODIFF_VER }}-python.dylib \
+            ${{ env.TMP_ARM }}/pygeodiff/libpygeodiff-${{ env.GEODIFF_VER }}-python.dylib \
+            -output ./pygeodiff-binaries/libpygeodiff-$GEODIFF_VER-python.dylib
+            
+          lipo -info ./pygeodiff-binaries/libpygeodiff-$GEODIFF_VER-python.dylib
 
       - name: Patching pygeodiff binaries
         run: |
